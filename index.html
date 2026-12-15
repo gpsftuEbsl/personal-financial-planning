@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1120">
+  <title>AI 天氣雷達機器｜互動系統架構</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 22px; background: #0b1120; color: #e2e8f0; }
+    main { width: min(1220px, 100%); margin: auto; }
+    header, .controls, .brand, .inspector { display: flex; align-items: center; }
+    header { justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+    .brand { gap: 12px; flex-wrap: wrap; }
+    h1 { margin: 0; color: #f8fafc; font-size: clamp(20px, 3vw, 26px); }
+    .tag { border: 1px solid #334155; border-radius: 999px; padding: 5px 10px; color: #94a3b8; font-size: 13px; }
+    .controls { gap: 8px; flex-wrap: wrap; }
+    button { border: 1px solid #334155; border-radius: 10px; padding: 9px 14px; background: #162033; color: #cbd5e1; font: inherit; font-weight: 800; cursor: pointer; }
+    button:hover, button:focus-visible { border-color: #38bdf8; color: white; }
+    button[aria-pressed="true"] { background: #0284c7; border-color: #38bdf8; color: white; }
+    .board { overflow: hidden; border: 1px solid #263652; border-radius: 18px; padding: 12px; background: radial-gradient(circle at 50% 45%, #131f35, #0d1526); box-shadow: 0 20px 50px #0007; }
+    svg { display: block; width: 100%; height: auto; }
+    .zone { fill: #0f182a; stroke: #283a58; stroke-dasharray: 6 5; }
+    .frame { fill: #111b2e; stroke: #334155; stroke-width: 2; }
+    .subframe { fill: #0d1627; stroke: #263856; }
+    .wire { fill: none; stroke: #263652; stroke-width: 4; stroke-linecap: round; }
+    .flow { fill: none; stroke: #38bdf8; stroke-width: 4; stroke-dasharray: 10 14; opacity: .14; }
+    .flow.on { opacity: .95; animation: move .9s linear infinite; }
+    @keyframes move { to { stroke-dashoffset: -24; } }
+    .node { cursor: pointer; }
+    .node:hover rect, .node.selected rect { stroke: #38bdf8; stroke-width: 3; }
+    .box { fill: #17243b; stroke: #334155; stroke-width: 2; }
+    .label { fill: #cbd5e1; font-size: 15px; font-weight: 800; }
+    .small { fill: #64748b; font-size: 12px; font-weight: 700; }
+    .value { fill: #38bdf8; font-size: 16px; font-weight: 900; }
+    .meter, .tank { transition: all .6s cubic-bezier(.22, 1, .36, 1); }
+    .inspector { justify-content: space-between; gap: 16px; min-height: 58px; margin-top: 12px; padding: 12px 18px; border: 1px solid #263652; border-left: 5px solid #38bdf8; border-radius: 12px; background: #131e33; }
+    .msg { color: #f1f5f9; font-weight: 700; }
+    .hint { color: #64748b; font-size: 12px; white-space: nowrap; }
+    @media (max-width: 640px) { body { padding: 14px; } .board { padding: 4px; } .inspector { align-items: flex-start; flex-direction: column; } .hint { white-space: normal; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><h1>📡 AI 天氣雷達機器</h1><span class="tag">點擊天氣模擬運作・點擊方塊看原理</span></div>
+    <nav class="controls" aria-label="天氣情境">
+      <button type="button" data-mode="sun" aria-pressed="true">☀️ 晴天</button>
+      <button type="button" data-mode="storm" aria-pressed="false">⛈️ 暴風雨</button>
+      <button type="button" data-mode="frog" aria-pressed="false">🐸 升息慢跌</button>
+      <button type="button" data-mode="clear" aria-pressed="false">🌤️ 雨過天晴</button>
+    </nav>
+  </header>
+  <section class="board" aria-label="AI 天氣雷達系統流程圖">
+    <svg viewBox="0 0 1200 575" role="img" aria-labelledby="diagram-title diagram-desc">
+      <title id="diagram-title">AI 天氣雷達機器互動系統架構</title>
+      <desc id="diagram-desc">市場輸入經過雙雷達風險判斷和資金分配閥，輸出股票及國庫券配置。</desc>
+      <defs>
+        <linearGradient id="stocks" x2="0" y2="1"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
+        <linearGradient id="bonds" x2="0" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#0f766e"/></linearGradient>
+      </defs>
+      <rect class="zone" x="18" y="42" width="214" height="492" rx="16"/>
+      <text x="125" y="28" text-anchor="middle" class="small">INPUT｜輸入端</text>
+      <rect class="frame" x="284" y="34" width="604" height="512" rx="22"/>
+      <circle id="led" cx="328" cy="64" r="6" fill="#22c55e"/>
+      <text x="344" y="69" fill="#94a3b8" font-size="13" font-weight="800">AI 決策核心機箱</text>
+      <text id="mode-label" x="850" y="69" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="800">狀態：☀️ 晴天順風</text>
+      <rect class="zone" x="940" y="42" width="242" height="492" rx="16"/>
+      <text x="1061" y="28" text-anchor="middle" class="small">OUTPUT｜資金輸出</text>
+      <g aria-hidden="true">
+        <path class="wire" d="M212 125h50v85h76M212 225h50v30h76M212 355h50v35h76M212 455h50v-20h76M556 232h70M736 296v48M556 416h70M848 395h64V240h54M848 434h266v-12"/>
+        <path id="wA" class="flow" d="M556 232h70"/>
+        <path id="wGate" class="flow" d="M736 296v48"/>
+        <path id="wB" class="flow" d="M556 416h70"/>
+        <path id="wStocks" class="flow" d="M848 395h64V240h54"/>
+        <path id="wBonds" class="flow" d="M848 434h266v-12"/>
+      </g>
+      <g class="node" data-info="vol">
+        <rect class="box" x="36" y="88" width="176" height="74" rx="12"/><text class="label" x="52" y="118">📊 市場波動</text><text id="vol" class="value" x="52" y="146">12%（平穩）</text>
+      </g>
+      <g class="node" data-info="dd">
+        <rect class="box" x="36" y="188" width="176" height="74" rx="12"/><text class="label" x="52" y="218">📉 半年回撤</text><text id="dd" class="value" x="52" y="246">−2%</text>
+      </g>
+      <g class="node" data-info="rate">
+        <rect class="box" x="36" y="318" width="176" height="74" rx="12"/><text class="label" x="52" y="348">🏦 央行升息</text><text id="rate" class="value" x="52" y="376">+0.0%</text>
+      </g>
+      <g class="node" data-info="ma">
+        <rect class="box" x="36" y="418" width="176" height="74" rx="12"/><text class="label" x="52" y="448">〰️ 均線趨勢</text><text id="ma" x="52" y="476" fill="#4ade80" font-size="16" font-weight="900">均線上方</text>
+      </g>
+      <g class="node" data-info="roll">
+        <rect x="320" y="88" width="532" height="44" rx="10" fill="#18263f" stroke="#2d4368"/>
+        <text x="342" y="115" fill="#93c5fd" font-size="14" font-weight="800">🔄 每月初重訓：只載入過去 5 年歷史・不偷看未來</text>
+      </g>
+      <rect class="subframe" x="320" y="148" width="254" height="366" rx="15"/>
+      <text x="447" y="169" text-anchor="middle" class="small">雙核 GMM 自動分群</text>
+      <g class="node" data-info="radA">
+        <rect class="box" x="338" y="182" width="218" height="136" rx="12"/>
+        <text class="label" x="354" y="210">⛈️ 雷達 A｜暴風雨</text>
+        <text id="pA" x="354" y="252" fill="#4ade80" font-size="30" font-weight="900">2%</text>
+        <text x="442" y="248" class="small">崩盤機率</text>
+        <rect x="354" y="274" width="186" height="14" rx="7" fill="#0f172a"/>
+        <rect id="barA" class="meter" x="354" y="274" width="8" height="14" rx="7" fill="#22c55e"/>
+      </g>
+      <g class="node" data-info="radB">
+        <rect class="box" x="338" y="346" width="218" height="146" rx="12"/>
+        <text class="label" x="354" y="376">🐸 雷達 B｜升息慢跌</text>
+        <text id="pB" x="354" y="420" fill="#4ade80" font-size="30" font-weight="900">0%</text>
+        <text x="442" y="416" class="small">陰跌機率</text>
+        <rect x="354" y="446" width="186" height="14" rx="7" fill="#0f172a"/>
+        <rect id="barB" class="meter" x="354" y="446" width="6" height="14" rx="7" fill="#22c55e"/>
+      </g>
+      <rect class="subframe" x="608" y="148" width="256" height="366" rx="15"/>
+      <text x="736" y="169" text-anchor="middle" class="small">動態閥門控制</text>
+      <g class="node" data-info="unlock">
+        <rect class="box" id="unlock-box" x="626" y="182" width="220" height="114" rx="12"/>
+        <text class="label" x="644" y="212">🌤️ 回升解鎖閥</text>
+        <rect x="644" y="236" width="184" height="38" rx="19" fill="#0f172a" stroke="#334155"/>
+        <circle id="dot" cx="665" cy="255" r="12" fill="#64748b"/>
+        <text id="unlock-text" x="745" y="261" text-anchor="middle" fill="#94a3b8" font-size="14" font-weight="800">待機監控中</text>
+      </g>
+      <g class="node" data-info="mixer">
+        <rect class="box" x="626" y="344" width="220" height="148" rx="12"/>
+        <text class="label" x="644" y="374">⚖️ 資金分配閥</text>
+        <text x="644" y="408" fill="#94a3b8" font-size="12" font-weight="700">依風險調整資產配置</text>
+        <rect x="644" y="426" width="184" height="44" rx="10" fill="#0f172a"/>
+        <text id="mix" x="736" y="454" text-anchor="middle" fill="#38bdf8" font-size="17" font-weight="900">股 100% ｜ 債 0%</text>
+      </g>
+      <g class="node" data-info="stock">
+        <text id="stock-pct" x="1008" y="88" text-anchor="middle" fill="#38bdf8" font-size="26" font-weight="900">100%</text>
+        <rect class="box" x="966" y="102" width="84" height="320" rx="14" fill="#0b1324"/>
+        <rect id="stock-tank" class="tank" x="970" y="106" width="76" height="312" rx="10" fill="url(#stocks)"/>
+        <text x="1008" y="452" text-anchor="middle" class="label">📈 大盤</text><text x="1008" y="472" text-anchor="middle" class="small">長期成長</text>
+      </g>
+      <g class="node" data-info="bond">
+        <text id="bond-pct" x="1114" y="88" text-anchor="middle" fill="#2dd4bf" font-size="26" font-weight="900">0%</text>
+        <rect class="box" x="1072" y="102" width="84" height="320" rx="14" fill="#0b1324"/>
+        <rect id="bond-tank" class="tank" x="1076" y="418" width="76" height="0" rx="10" fill="url(#bonds)"/>
+        <text x="1114" y="452" text-anchor="middle" class="label">🏦 國庫券</text><text x="1114" y="472" text-anchor="middle" class="small">短期美債</text>
+      </g>
+      <text x="1061" y="511" text-anchor="middle" class="small">不借錢・不放空・不猜明天</text>
+    </svg>
+  </section>
+  <aside class="inspector" id="inspector" aria-live="polite">
+    <div class="msg" id="message">☀️ 晴天：雙雷達低風險，資金配置 100% 大盤。</div>
+    <div class="hint">💡 點擊圖上任一方塊查看功能</div>
+  </aside>
+</main>
+<script>
+  const modes = {
+    sun: { tag: "狀態：☀️ 晴天順風", led: "#22c55e", vol: "12%（平穩）", dd: "−2%", rate: "+0.0%", ma: "均線上方", maColor: "#4ade80", a: 2, b: 0, stock: 100, unlock: false, message: "☀️ 晴天（2021）：雙雷達低風險 → 100% 配置大盤。" },
+    storm: { tag: "狀態：⛈️ 急性崩盤警報", led: "#ef4444", vol: "45%（劇烈）", dd: "−25%", rate: "−1.5%（降息）", ma: "均線下方", maColor: "#f87171", a: 98, b: 10, stock: 18, unlock: false, message: "⛈️ 暴風雨（2008 海嘯）：雷達 A 警報 → 轉向國庫券降低風險。" },
+    frog: { tag: "狀態：🐸 升息慢跌警報", led: "#f59e0b", vol: "24%（溫和）", dd: "−15%", rate: "+1.2%（急升）", ma: "均線下方", maColor: "#f59e0b", a: 15, b: 100, stock: 26, unlock: false, message: "🐸 升息慢跌（2022）：雷達 B 識別緩跌風險 → 提高國庫券配置。" },
+    clear: { tag: "狀態：🌤️ 雨過天晴解鎖", led: "#22c55e", vol: "15%（降溫）", dd: "−3%", rate: "+0.0%", ma: "站回上方", maColor: "#4ade80", a: 0, b: 0, stock: 100, unlock: true, message: "🌤️ 雨過天晴（2020 V 轉）：短期降溫且站回均線 → 解鎖警報。" }
+  };
+  const info = {
+    vol: "📊 市場波動：觀察市場震盪幅度，輔助判斷是否恐慌。", dd: "📉 半年回撤：計算距離近半年高點的跌幅。", rate: "🏦 央行升息：追蹤短率變化與資金緊縮壓力。", ma: "〰️ 均線趨勢：觀察價格相對均線的位置，確認趨勢。",
+    roll: "🔄 滾動重訓：每月以過去五年資料重新訓練，避免使用未來資料。", radA: "⛈️ 雷達 A：識別高波動、急性恐慌與閃崩風險。", radB: "🐸 雷達 B：識別升息環境下波動較低的緩跌風險。",
+    unlock: "🌤️ 回升解鎖閥：短期波動降溫且價格站回均線時，解除警報。", mixer: "⚖️ 資金分配閥：根據兩個雷達的風險訊號調整資產比例。",
+    stock: "📈 大盤配置：晴天時提高股票部位，參與長期市場成長。", bond: "🏦 國庫券配置：風險升高時提高短期美債部位。"
+  };
+  const el = id => document.getElementById(id);
+  function setMode(key) {
+    const m = modes[key], bond = 100 - m.stock, hStock = 312 * m.stock / 100, hBond = 312 * bond / 100;
+    document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === key)));
+    document.querySelectorAll(".node").forEach(n => n.classList.remove("selected"));
+    el("mode-label").textContent = m.tag; el("mode-label").setAttribute("fill", m.led); el("led").setAttribute("fill", m.led);
+    ["vol", "dd", "rate", "ma"].forEach(k => el(k).textContent = m[k]);
+    el("ma").setAttribute("fill", m.maColor);
+    el("pA").textContent = m.unlock ? "0% (解鎖)" : `${m.a}%`; el("pB").textContent = `${m.b}%`;
+    el("pA").setAttribute("fill", m.a >= 60 ? "#ef4444" : m.a >= 20 ? "#f59e0b" : "#4ade80");
+    el("pB").setAttribute("fill", m.b >= 60 ? "#f59e0b" : "#4ade80");
+    el("pA").setAttribute("font-size", m.unlock ? "21" : "30");
+    el("barA").setAttribute("width", Math.max(6, m.a * 1.86)); el("barB").setAttribute("width", Math.max(6, m.b * 1.86));
+    el("barA").setAttribute("fill", m.a >= 60 ? "#ef4444" : m.a >= 20 ? "#f59e0b" : "#22c55e");
+    el("barB").setAttribute("fill", m.b >= 60 ? "#f59e0b" : "#22c55e");
+    el("dot").setAttribute("cx", m.unlock ? 806 : 665); el("dot").setAttribute("fill", m.unlock ? "#22c55e" : "#64748b");
+    el("unlock-text").textContent = m.unlock ? "⚡ 已解除警報" : "待機監控中"; el("unlock-text").setAttribute("fill", m.unlock ? "#4ade80" : "#94a3b8");
+    el("unlock-box").setAttribute("stroke", m.unlock ? "#22c55e" : "#334155");
+    el("mix").textContent = `股 ${m.stock}% ｜ 債 ${bond}%`;
+    el("stock-pct").textContent = `${m.stock}%`; el("bond-pct").textContent = `${bond}%`;
+    el("stock-tank").setAttribute("y", 418 - hStock); el("stock-tank").setAttribute("height", hStock);
+    el("bond-tank").setAttribute("y", 418 - hBond); el("bond-tank").setAttribute("height", hBond);
+    [["wA", m.a > 0], ["wGate", m.unlock || m.a >= 60], ["wB", m.b >= 60], ["wStocks", m.stock > 50], ["wBonds", bond > 0]].forEach(([id, on]) => el(id).classList.toggle("on", on));
+    el("message").textContent = m.message; el("inspector").style.borderLeftColor = m.led;
+  }
+  document.querySelectorAll("[data-mode]").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
+  document.querySelectorAll(".node").forEach(node => node.addEventListener("click", () => {
+    document.querySelectorAll(".node").forEach(n => n.classList.remove("selected"));
+    node.classList.add("selected"); el("message").textContent = info[node.dataset.info]; el("inspector").style.borderLeftColor = "#38bdf8";
+  }));
+  setMode("sun");
+</script>
+</body>
+</html>
